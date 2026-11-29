@@ -5,6 +5,15 @@
 #       uses: nxthdr/.github/.github/workflows/rust.yml@main
 #       with:
 #         apt-packages: libpcap-dev capnproto
+#
+# The toolchain comes from the repository's rust-toolchain.toml, e.g.
+#
+#   [toolchain]
+#   channel = "1.100"
+#   profile = "minimal"
+#   components = ["rustfmt", "clippy"]
+#
+# (latest stable when there is none).
 name: Rust
 
 on:
@@ -48,9 +57,17 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends ${{ inputs.apt-packages }}
 
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
+      # The version pinned by the repository's rust-toolchain.toml (bumped by
+      # Renovate), so a new Rust release cannot break an unrelated PR
+      - name: Rust toolchain
+        run: |
+          if [ -f rust-toolchain.toml ] || [ -f rust-toolchain ]; then
+            rustup toolchain install
+          else
+            rustup toolchain install stable --profile minimal --component rustfmt,clippy
+            rustup default stable
+          fi
+          rustc --version
 
       - uses: Swatinem/rust-cache@v2
         with:
