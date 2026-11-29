@@ -160,7 +160,9 @@ jobs:
     needs: manifest
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # A first run on a long-uncleaned package deletes hundreds of images (about 60
+    # per minute); later runs only have the previous build's leftovers
+    timeout-minutes: 30
     concurrency:
       group: ghcr-cleanup-${{ github.repository }}
     steps:
