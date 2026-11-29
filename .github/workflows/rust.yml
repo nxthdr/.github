@@ -1,0 +1,74 @@
+# Rust checks: format, lint, tests (and optionally docs), in one job sharing one cache.
+#
+#   jobs:
+#     rust:
+#       uses: nxthdr/.github/.github/workflows/rust.yml@main
+#       with:
+#         apt-packages: libpcap-dev capnproto
+name: Rust
+
+on:
+  workflow_call:
+    inputs:
+      apt-packages:
+        description: System packages to install first (space-separated), e.g. "libpcap-dev capnproto"
+        type: string
+        default: ""
+      cargo-args:
+        description: Arguments for clippy, test and doc, e.g. "--locked --all-features" ("" when Cargo.lock is not committed)
+        type: string
+        default: "--locked"
+      clippy:
+        type: boolean
+        default: true
+      doc:
+        description: Build the docs with warnings as errors
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_PROFILE_TEST_DEBUG: 0
+
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: System packages
+        if: inputs.apt-packages != ''
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ${{ inputs.apt-packages }}
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          # Only main writes the cache: branches read it without evicting it
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Format
+        run: cargo fmt --all --check
+
+      - name: Clippy
+        if: inputs.clippy
+        run: cargo clippy --all-targets ${{ inputs.cargo-args }} -- -D warnings
+
+      - name: Tests
+        run: cargo test ${{ inputs.cargo-args }}
+
+      - name: Docs
+        if: inputs.doc
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: cargo doc --no-deps ${{ inputs.cargo-args }}

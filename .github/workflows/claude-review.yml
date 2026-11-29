@@ -1,0 +1,51 @@
+# Claude review of a pull request, once, when it is opened (not for bots). To re-review
+# after changes, mention @claude in a comment (claude.yml). Advisory: never blocks.
+#
+#   on:
+#     pull_request: { types: [opened] }
+#   jobs:
+#     review:
+#       uses: nxthdr/.github/.github/workflows/claude-review.yml@main
+#       secrets: inherit
+#       permissions: { contents: read, pull-requests: write, issues: write, actions: read }
+name: Claude Review
+
+on:
+  workflow_call:
+
+jobs:
+  review:
+    # user.type catches app bots (renovate[bot], dependabot[bot]); the branch prefixes
+    # catch bots running under a normal account
+    if: >-
+      github.event.pull_request.user.type != 'Bot' &&
+      !startsWith(github.head_ref, 'renovate/') &&
+      !startsWith(github.head_ref, 'dependabot/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          token: ${{ secrets.CLAUDE_GITHUB_PAT }}
+
+      - uses: anthropics/claude-code-action@v1
+        # claude-code-action exits non-zero when it reaches --max-turns: the review
+        # still ran and posted, so keep the check green
+        continue-on-error: true
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ secrets.CLAUDE_GITHUB_PAT }}
+          track_progress: true
+          prompt: |
+            Review PR #${{ github.event.pull_request.number }} in ${{ github.repository }}.
+            Focus on logic bugs, security issues, and violations of our CLAUDE.md
+            conventions. Report important findings only; skip nits. Use inline
+            comments on the relevant lines where it helps.
+          claude_args: |
+            --max-turns 20

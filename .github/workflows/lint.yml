@@ -1,0 +1,31 @@
+# Checks the shared workflows and the Renovate preset of this repository
+name: Lint
+
+on:
+  push:
+    branches: [ main, "renovate/**" ]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  actionlint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: actionlint
+        run: |
+          bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash)
+          ./actionlint -color
+
+  renovate-config:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: renovate-config-validator
+        run: npx --yes --package renovate -- renovate-config-validator default.json renovate.json
