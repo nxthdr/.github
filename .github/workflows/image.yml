@@ -168,9 +168,10 @@ jobs:
         with:
           package: ${{ github.event.repository.name }}
           use-regex: true
-          # main, latest, and versions (1, 1.2, 1.2.3, with or without v); one pattern
-          # each: the action rejects nested quantifiers as ReDoS-prone
-          exclude-tags: '^main$,^latest$,^v?\d+$,^v?\d+\.\d+$,^v?\d+\.\d+\.\d+$'
+          # main, latest, and versions (1, 1.2, 1.2.3, with or without v). One regex
+          # (with use-regex the value is not split on commas), and no quantified
+          # group: the action rejects nested quantifiers as ReDoS-prone
+          exclude-tags: '^(main|latest|v?\d+|v?\d+\.\d+|v?\d+\.\d+\.\d+)$'
           keep-n-tagged: 0
           delete-untagged: true
           delete-partial-images: true
