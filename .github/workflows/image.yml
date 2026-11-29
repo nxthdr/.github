@@ -168,7 +168,9 @@ jobs:
         with:
           package: ${{ github.event.repository.name }}
           use-regex: true
-          exclude-tags: '^(main|latest|v?\d+(\.\d+)*)$'
+          # main, latest, and versions (1, 1.2, 1.2.3, with or without v); one pattern
+          # each: the action rejects nested quantifiers as ReDoS-prone
+          exclude-tags: '^main$,^latest$,^v?\d+$,^v?\d+\.\d+$,^v?\d+\.\d+\.\d+$'
           keep-n-tagged: 0
           delete-untagged: true
           delete-partial-images: true
