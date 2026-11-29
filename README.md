@@ -55,6 +55,11 @@ Conventions:
   deleted ([ghcr-cleanup-action](https://github.com/dataaxiom/ghcr-cleanup-action), which
   keeps the platform images of multi-arch images). It runs on push, not on a schedule:
   GitHub disables scheduled workflows after 60 days without commits.
+- **Rust toolchain:** pinned per repository in `rust-toolchain.toml` (`channel = "1.100"`:
+  patch releases apply, minor ones come as a Renovate update), used by CI, the image
+  build and local `cargo`. A new Rust release then cannot fail `fmt` or `clippy` on an
+  unrelated pull request: its Renovate branch merges once the checks pass, or stays as a
+  pull request to fix.
 - **Generated code** (e.g. Cap'n Proto) is excluded from `cargo fmt` with
   `#[rustfmt::skip]` on its `mod` declaration.
 
