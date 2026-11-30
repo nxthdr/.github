@@ -1,0 +1,110 @@
+# crates.io release of the repository's crate(s), on a version tag (vX.Y.Z).
+#
+# - Checks that the tag matches the version of every publishable package
+# - Publishes with crates.io Trusted Publishing (GitHub OIDC): no token is stored,
+#   the short-lived one is revoked at the end of the job
+# - Publishes every package of the workspace in dependency order (cargo publish --workspace;
+#   packages with `publish = false` are skipped)
+# - Creates the GitHub Release with generated notes
+#
+#   on:
+#     push:
+#       tags: [ "v*" ]
+#   jobs:
+#     crate:
+#       needs: rust
+#       if: startsWith(github.ref, 'refs/tags/v')
+#       permissions:
+#         contents: write   # GitHub Release
+#         id-token: write   # crates.io Trusted Publishing
+#       uses: nxthdr/.github/.github/workflows/crate.yml@main
+#       with:
+#         apt-packages: libpcap-dev capnproto
+#
+# Each crate needs a trusted publisher on crates.io (crate → Settings → Trusted Publishing):
+# GitHub, owner `nxthdr`, the repository, and the CALLER workflow file (e.g. `cicd.yml`):
+# crates.io checks the `workflow_ref` claim, which names the caller, not this file.
+name: Crate
+
+on:
+  workflow_call:
+    inputs:
+      apt-packages:
+        description: System packages to install first (space-separated), e.g. "libpcap-dev capnproto"
+        type: string
+        default: ""
+      cargo-args:
+        description: Arguments for cargo publish, e.g. "--locked --all-features" ("" when Cargo.lock is not committed)
+        type: string
+        default: "--locked"
+      release:
+        description: Create the GitHub Release (generated notes) once the crates are published
+        type: boolean
+        default: true
+      dry-run:
+        description: Package and verify only (no crates.io token, no publish, no GitHub Release)
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  id-token: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: System packages
+        if: inputs.apt-packages != ''
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ${{ inputs.apt-packages }}
+
+      - name: Rust toolchain
+        run: |
+          if [ -f rust-toolchain.toml ] || [ -f rust-toolchain ]; then
+            rustup toolchain install
+          else
+            rustup toolchain install stable --profile minimal
+            rustup default stable
+          fi
+          rustc --version
+
+      # Every publishable package (publish is not false) must be at the tag's version
+      - name: Check the tag matches the crate versions
+        if: ${{ !inputs.dry-run }}
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          mismatches=$(cargo metadata --no-deps --format-version 1 \
+            | jq -r --arg tag "$tag" '.packages[] | select(.publish != []) | select(.version != $tag) | "\(.name) \(.version)"')
+          if [ -n "$mismatches" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match these package versions: $mismatches"
+            exit 1
+          fi
+
+      - name: Authenticate to crates.io (Trusted Publishing)
+        if: ${{ !inputs.dry-run }}
+        id: auth
+        uses: rust-lang/crates-io-auth-action@v1
+
+      - name: Publish
+        run: cargo publish --workspace ${{ inputs.cargo-args }} ${{ inputs.dry-run && '--dry-run' || '' }}
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+
+      - name: GitHub Release
+        if: ${{ inputs.release && !inputs.dry-run }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "Release $GITHUB_REF_NAME already exists"
+          else
+            gh release create "$GITHUB_REF_NAME" --generate-notes --latest --verify-tag
+          fi
