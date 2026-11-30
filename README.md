@@ -109,8 +109,8 @@ The CI job (the workflow must run on `v*` tags):
 ```
 
 Each crate has a **trusted publisher** on crates.io (crate → Settings → Trusted Publishing →
-GitHub): owner `nxthdr`, the repository, and the repository's own workflow file (`cicd.yml`
-or `ci.yml`), not `crate.yml`: crates.io checks the `workflow_ref` claim, which names the
+GitHub): owner `nxthdr`, the repository, and the repository's own workflow file
+(`cicd.yml`), not `crate.yml`: crates.io checks the `workflow_ref` claim, which names the
 calling workflow. Nobody keeps a crates.io token.
 
 Gotchas:
