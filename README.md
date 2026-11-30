@@ -9,6 +9,7 @@ applies to every repository at once.
 |---|---|
 | [`rust.yml`](.github/workflows/rust.yml) | `cargo fmt --check`, `clippy -D warnings`, `test` (and optionally `doc`), one job with the Rust cache. |
 | [`image.yml`](.github/workflows/image.yml) | Container image `ghcr.io/nxthdr/<repo>`. On `main` and tags: amd64 + arm64 on native runners with the layer cache, published as `:main` / `:<version>`, then the other images are deleted. Elsewhere (PRs, Renovate branches): amd64 build only, not published. |
+| [`crate.yml`](.github/workflows/crate.yml) | crates.io release on a `vX.Y.Z` tag: checks the tag against the versions, publishes the workspace with Trusted Publishing (no stored token), creates the GitHub Release. |
 | [`claude.yml`](.github/workflows/claude.yml) | Claude Code on `@claude` mentions. |
 | [`claude-review.yml`](.github/workflows/claude-review.yml) | Claude review when a PR is opened (advisory). |
 
@@ -66,6 +67,60 @@ Conventions:
 The workflows are referenced at `@main`: a change here reaches every repository on its
 next run. Check it on one repository (a pull request pointing at a branch of this
 repository) before merging.
+
+## Crate releases
+
+Every crate is released the same way: a version tag, and CI publishes it.
+
+1. `cargo release X.Y.Z --execute` ([cargo-release](https://github.com/crate-ci/cargo-release),
+   configured by the repository's `release.toml` with `publish = false`): bumps the version
+   (all the packages of a workspace), commits `chore: Release`, tags `vX.Y.Z` and pushes
+   `main` and the tag. `main` requires pull requests, but org admins bypass the ruleset,
+   so the release commit lands on `main` directly. Without `--execute` it is a dry run.
+2. The tag's CI runs the checks, then [`crate.yml`](.github/workflows/crate.yml): it fails
+   if a publishable package is not at the tag's version, publishes every package in
+   dependency order (`cargo publish --workspace`), and creates the GitHub Release with
+   generated notes. Services also publish their `:X.Y.Z` image from the same tag.
+
+`release.toml`:
+
+```toml
+# cargo release X.Y.Z --execute: bumps the version, commits, tags vX.Y.Z and pushes.
+# The tag's CI publishes to crates.io and creates the GitHub Release (nxthdr/.github crate.yml).
+publish = false
+tag-name = "v{{version}}"
+# for a workspace, also:
+# shared-version = true
+# consolidate-commits = true
+```
+
+The CI job (the workflow must run on `v*` tags):
+
+```yaml
+  crate:
+    needs: rust
+    if: startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write   # GitHub Release
+      id-token: write   # crates.io Trusted Publishing
+    uses: nxthdr/.github/.github/workflows/crate.yml@main
+    with:
+      apt-packages: libpcap-dev capnproto
+```
+
+Each crate has a **trusted publisher** on crates.io (crate → Settings → Trusted Publishing →
+GitHub): owner `nxthdr`, the repository, and the repository's own workflow file (`cicd.yml`
+or `ci.yml`), not `crate.yml`: crates.io checks the `workflow_ref` claim, which names the
+calling workflow. Nobody keeps a crates.io token.
+
+Gotchas:
+
+- crates.io is publish-once: a version can be yanked, never replaced. If a publish fails
+  half-way through a workspace, fix the cause and publish the remaining packages from a
+  new patch version.
+- `cargo publish` verifies that the build does not modify the source directory: build
+  scripts (e.g. `capnpc`) write to `OUT_DIR`, included with
+  `include!(concat!(env!("OUT_DIR"), "/x_capnp.rs"))`.
 
 ## Renovate preset
 
